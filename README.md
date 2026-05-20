@@ -6,8 +6,6 @@
 
 Firecrawl ([github.com/firecrawl/firecrawl](https://github.com/firecrawl/firecrawl)) is the scrape/crawl/search API that powers Mendable's hosted product. This template deploys the AGPL-3.0 self-host edition on Render with the full backend stack pre-wired: NUQ Postgres queue (`pg_cron`-backed), RabbitMQ for `pg_notify` fan-out, Render Key Value for rate limiting, and a separate Chromium-backed Playwright worker. You get the same API surface as `api.firecrawl.dev`, running on infrastructure you own.
 
-![Firecrawl architecture on Render](./assets/hero.png)
-
 ---
 
 ## Table of contents
