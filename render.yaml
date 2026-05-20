@@ -163,18 +163,14 @@ projects:
             region: oregon
             image:
               url: docker.io/library/rabbitmq:3-management
-            disk:
-              name: rabbitmq-data
-              mountPath: /var/lib/rabbitmq
-              sizeGB: 1
-            envVars:
-              # Without this, the rabbitmq image writes /var/lib/rabbitmq/.erlang.cookie
-              # with permissions the Erlang VM rejects on the next boot, and the
-              # service crashes on startup with: "Cookie file ... must be accessible
-              # by owner only". Providing the cookie via env makes the image write
-              # the file with mode 0400 every boot, which Erlang accepts.
-              - key: RABBITMQ_ERLANG_COOKIE
-                generateValue: true
+            # No disk on purpose. RabbitMQ here is only the pg_notify
+            # transport for real-time worker notifications; the
+            # authoritative queue state lives in firecrawl-postgres
+            # (the nuq.* tables). Losing rabbit's in-memory state on
+            # restart just makes workers re-poll Postgres on the next
+            # tick. Mounting a Render disk at /var/lib/rabbitmq breaks
+            # the Erlang cookie file's owner-only permission check on
+            # subsequent boots, so we keep rabbit ephemeral.
 
           - type: keyvalue
             name: firecrawl-redis

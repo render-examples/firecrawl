@@ -55,18 +55,16 @@ flowchart LR
   api -->|http| pw["firecrawl-playwright<br/>(pserv, image)"]
   pw --> targets["Target sites"]
   db -.disk.-> pgdisk[/"postgres-data<br/>10 GB"/]
-  mq -.disk.-> mqdisk[/"rabbitmq-data<br/>1 GB"/]
 ```
 
 | Resource | Type | Plan | Purpose |
 |----------|------|------|---------|
-| `firecrawl-api` | Web service (image) | `pro` (4 GB) | API + in-process queue/scrape/extract/nuq workers. Public on `*.onrender.com`. |
-| `firecrawl-playwright` | Private service (image) | `standard` (2 GB) | Chromium-backed scraper. Reached at `http://firecrawl-playwright:3000`. |
-| `firecrawl-postgres` | Private service (image) | `standard` (2 GB) | Custom `nuq-postgres` image with `pg_cron` + the NUQ queue schema. Reached at `firecrawl-postgres:5432`. |
-| `firecrawl-rabbitmq` | Private service (image) | `starter` (512 MB) | RabbitMQ 3 broker for `pg_notify` fan-out. Reached at `firecrawl-rabbitmq:5672`. |
-| `firecrawl-redis` | Key Value | `starter` | Cache + rate-limit store. Wired via `fromService`. |
+| `firecrawl-api` | Web service (Docker) | `pro` (4 GB) | API + in-process queue/scrape/extract/nuq workers. Thin Dockerfile wraps `ghcr.io/firecrawl/firecrawl:latest` so `entrypoint.sh` can build `NUQ_RABBITMQ_URL` and `PLAYWRIGHT_MICROSERVICE_URL` from `fromService.hostport` values. Public on `*.onrender.com`. |
+| `firecrawl-playwright` | Private service (image) | `standard` (2 GB) | Chromium-backed scraper. Render assigns a suffixed slug (e.g. `firecrawl-playwright-vt4c:3000`); the Blueprint wires it via `fromService.hostport`. |
+| `firecrawl-postgres` | Private service (image) | `standard` (2 GB) | Custom `nuq-postgres` image with `pg_cron` + the NUQ queue schema. Render assigns a suffixed slug (e.g. `firecrawl-postgres-ib8d:5432`); the Blueprint wires `POSTGRES_HOST` via `fromService.host`. |
+| `firecrawl-rabbitmq` | Private service (image) | `starter` (512 MB) | RabbitMQ 3 broker for `pg_notify` fan-out. **Intentionally ephemeral** — the authoritative queue state is in Postgres, so rabbit doesn't need a disk. |
+| `firecrawl-redis` | Key Value | `starter` | Cache + rate-limit store. Wired via `fromService.connectionString`. |
 | `postgres-data` | Disk on `firecrawl-postgres` | 10 GB SSD | Persists `/var/lib/postgresql/data`. |
-| `rabbitmq-data` | Disk on `firecrawl-rabbitmq` | 1 GB SSD | Persists `/var/lib/rabbitmq`. |
 
 Region: **Oregon (`oregon`)** — edit `render.yaml` if you need Frankfurt, Singapore, Ohio, or another region. All five resources must share a region for the private network to route between them.
 
@@ -156,7 +154,6 @@ Reference prices from [render.com/pricing](https://render.com/pricing) at time o
 | `firecrawl-rabbitmq` (pserv) | `starter` (512 MB / 0.5 CPU) | $7 |
 | `firecrawl-redis` (Key Value) | `starter` (256 MB) | $10 |
 | `postgres-data` (disk) | 10 GB SSD | $2.50 |
-| `rabbitmq-data` (disk) | 1 GB SSD | $0.25 |
 | **Total** | | **~$155/month** |
 
 **Cheaper:** drop `firecrawl-api` to `standard` (2 GB) and set `NUQ_WORKER_COUNT=1` — the API will still respond but throughput drops. Drop `firecrawl-playwright` to `starter` only if you also drop `MAX_CONCURRENT_PAGES=1`; Chromium needs the RAM.
