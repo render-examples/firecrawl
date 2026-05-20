@@ -10,11 +10,13 @@ projects:
         services:
           - type: web
             name: firecrawl-api
-            runtime: image
+            runtime: docker
             plan: pro
             region: oregon
-            image:
-              url: ghcr.io/firecrawl/firecrawl:latest
+            # Thin Dockerfile wrapper over ghcr.io/firecrawl/firecrawl:latest.
+            # Pin the upstream tag by changing the FROM line in ./Dockerfile.
+            dockerfilePath: ./Dockerfile
+            dockerContext: .
             healthCheckPath: /v0/health/liveness
             envVars:
               - key: PORT
@@ -42,10 +44,20 @@ projects:
               - key: MAX_RAM
                 value: "0.8"
               # Wired automatically to sibling services over the private network.
-              - key: PLAYWRIGHT_MICROSERVICE_URL
-                value: http://firecrawl-playwright:3000/scrape
-              - key: NUQ_RABBITMQ_URL
-                value: amqp://firecrawl-rabbitmq:5672
+              # Render assigns each pserv a suffixed slug (e.g.
+              # firecrawl-postgres-ab12); fromService.host / .hostport returns
+              # the real slug. The entrypoint.sh in the wrapper image turns the
+              # *_HOSTPORT pairs into the scheme-prefixed URLs Firecrawl wants.
+              - key: PLAYWRIGHT_HOSTPORT
+                fromService:
+                  type: pserv
+                  name: firecrawl-playwright
+                  property: hostport
+              - key: NUQ_RABBITMQ_HOSTPORT
+                fromService:
+                  type: pserv
+                  name: firecrawl-rabbitmq
+                  property: hostport
               - key: REDIS_URL
                 fromService:
                   type: keyvalue
@@ -57,7 +69,10 @@ projects:
                   name: firecrawl-redis
                   property: connectionString
               - key: POSTGRES_HOST
-                value: firecrawl-postgres
+                fromService:
+                  type: pserv
+                  name: firecrawl-postgres
+                  property: host
               - key: POSTGRES_PORT
                 value: "5432"
               - key: POSTGRES_DB
@@ -152,6 +167,14 @@ projects:
               name: rabbitmq-data
               mountPath: /var/lib/rabbitmq
               sizeGB: 1
+            envVars:
+              # Without this, the rabbitmq image writes /var/lib/rabbitmq/.erlang.cookie
+              # with permissions the Erlang VM rejects on the next boot, and the
+              # service crashes on startup with: "Cookie file ... must be accessible
+              # by owner only". Providing the cookie via env makes the image write
+              # the file with mode 0400 every boot, which Erlang accepts.
+              - key: RABBITMQ_ERLANG_COOKIE
+                generateValue: true
 
           - type: keyvalue
             name: firecrawl-redis
