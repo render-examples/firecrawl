@@ -45,19 +45,21 @@ projects:
                 value: "0.8"
               # Wired automatically to sibling services over the private network.
               # Render assigns each pserv a suffixed slug (e.g.
-              # firecrawl-postgres-ab12); fromService.host / .hostport returns
-              # the real slug. The entrypoint.sh in the wrapper image turns the
-              # *_HOSTPORT pairs into the scheme-prefixed URLs Firecrawl wants.
-              - key: PLAYWRIGHT_HOSTPORT
+              # firecrawl-postgres-ab12); fromService.host returns the real
+              # slug. The entrypoint.sh in the wrapper image hardcodes the
+              # well-known ports (5672 AMQP, 3000 Playwright) because Render's
+              # pserv port detection picks 15672 (mgmt UI) on the rabbitmq
+              # image, which would make the api speak AMQP to the HTTP port.
+              - key: PLAYWRIGHT_HOST
                 fromService:
                   type: pserv
                   name: firecrawl-playwright
-                  property: hostport
-              - key: NUQ_RABBITMQ_HOSTPORT
+                  property: host
+              - key: NUQ_RABBITMQ_HOST
                 fromService:
                   type: pserv
                   name: firecrawl-rabbitmq
-                  property: hostport
+                  property: host
               - key: REDIS_URL
                 fromService:
                   type: keyvalue
